@@ -4,7 +4,7 @@
  * Drop-in payment SDK for Bordawave merchant websites.
  *
  * Usage:
- *   <script src="https://js.bordawave.com/v1/bordawave.js"></script>
+ *   <script src="https://cdn.jsdelivr.net/gh/Bordawave/bordawave-sdk@1.1.0/bordawave.min.js"></script>
  *
  *   BordawaveCheckout.open({
  *     checkoutKey: "bw_pub_...",
@@ -24,8 +24,7 @@
 (function (global) {
   "use strict";
 
-  // var _API_BASE = "http://localhost:3031/api/v1";
-  var _API_BASE = "https://api.business.bordawave.com/api/v1";
+  var _API_BASE = "https://api3b2b.bordawave.com/api/v1";
 
   function _validateConfig(cfg) {
     if (!cfg || typeof cfg !== "object") {
