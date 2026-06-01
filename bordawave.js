@@ -23,7 +23,7 @@
 (function (global) {
   "use strict";
 
-  var _API_BASE = "https://api.business.bordawave.com/api/v1";
+  var _API_BASE = "https://api3b2b.bordawave.com/api/v1";
   var _COLLECT_JS_URL = "https://secure.networkmerchants.com/token/Collect.js";
 
   // ── Validation ──────────────────────────────────────────────────────────────
