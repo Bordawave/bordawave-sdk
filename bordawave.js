@@ -92,18 +92,38 @@
     if (st) st.parentNode.removeChild(st);
   }
 
-  // ── Load Collect.js on demand ───────────────────────────────────────────────
+  // ── Load Collect.js (bordapay pattern) ─────────────────────────────────────
+  // bordapay sets data-tokenization-key on the <script> tag BEFORE appending to DOM.
+  // Collect.js reads that attribute when it executes — it must never be passed
+  // to CollectJS.configure(). We mirror that pattern exactly.
+
+  var _collectJsReady = false;
 
   function _loadCollectJs(publicKey, cb) {
+    if (!publicKey) {
+      cb(new Error("NMI tokenization key missing — set NMI_CHECKOUT_PUBLIC_KEY on the server."));
+      return;
+    }
+
+    // Script already loaded with same key — reuse it (mirrors bordapay single-load pattern)
+    if (_collectJsReady && document.getElementById("__bw_collectjs__")) {
+      cb(null);
+      return;
+    }
+
+    // Remove stale script if present
     var existing = document.getElementById("__bw_collectjs__");
-    if (existing) existing.parentNode.removeChild(existing);
+    if (existing) { existing.parentNode.removeChild(existing); }
+    _collectJsReady = false;
+
     var script = document.createElement("script");
     script.id  = "__bw_collectjs__";
     script.src = _COLLECT_JS_URL;
+    // ↓ bordapay: setAttribute BEFORE appendChild so Collect.js reads it on execution
     script.setAttribute("data-tokenization-key", publicKey);
-    script.async  = true;
-    script.onload  = function () { cb(null); };
-    script.onerror = function () { cb(new Error("Failed to load payment tokenizer")); };
+    script.async   = true;
+    script.onload  = function () { _collectJsReady = true; cb(null); };
+    script.onerror = function () { cb(new Error("Failed to load payment tokenizer.")); };
     document.body.appendChild(script);
   }
 
