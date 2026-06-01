@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Bordawave Checkout — Integration Example</title>
+  <style>
+    body { font-family: sans-serif; max-width: 480px; margin: 60px auto; padding: 0 20px; }
+    button {
+      background: #16a34a; color: #fff; border: none; border-radius: 8px;
+      padding: 14px 28px; font-size: 16px; font-weight: 600; cursor: pointer;
+      width: 100%;
+    }
+    button:hover { background: #15803d; }
+  </style>
+</head>
+<body>
+
+  <h2>My Store</h2>
+  <p>Click below to purchase the Digital Marketing Course.</p>
+
+  <!--
+    1. Load the Bordawave SDK once, anywhere in the page.
+       In production, point src to your hosted/minified file.
+  -->
+  <script src="./bordawave.js"></script>
+
+  <button id="pay-btn">Buy Now — 50 USD</button>
+
+  <script>
+    document.getElementById("pay-btn").addEventListener("click", function () {
+      BordawaveCheckout.open({
+        // Your checkout key from the Bordawave dashboard (Settings > API Keys)
+        checkoutKey: "bw_pub_YOUR_KEY_HERE",
+
+        // Your integration app ID from the Bordawave dashboard (Settings > Integrate)
+        appId: "bw_app_YOUR_APP_ID_HERE",
+
+        // Line items — product IDs come from your Bordawave Inventory
+        items: [
+          { productId: "PRODUCT_ID_HERE", quantity: 1 },
+        ],
+
+        // Optional: pre-fill customer details
+        customer: {
+          name: "Jane Doe",
+          email: "jane@example.com",
+        },
+
+        // Called just before the browser is redirected to the payment page
+        onSuccess: function (data) {
+          console.log("Checkout initiated", data.summary);
+        },
+
+        // Called if the API returns an error (wrong key, invalid product, etc.)
+        onError: function (message) {
+          alert("Payment error: " + message);
+        },
+      });
+    });
+  </script>
+
+</body>
+</html>

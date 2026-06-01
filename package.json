@@ -1,0 +1,27 @@
+{
+  "name": "bordawave-js",
+  "version": "1.1.0",
+  "description": "Drop-in payment checkout SDK for Bordawave merchant websites",
+  "main": "bordawave.js",
+  "files": [
+    "bordawave.js",
+    "bordawave.min.js"
+  ],
+  "keywords": [
+    "payments",
+    "checkout",
+    "bordawave"
+  ],
+  "license": "MIT",
+  "homepage": "https://bordawave.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/bordawave-org/bordawave-sdk"
+  },
+  "scripts": {
+    "build": "terser bordawave.js --compress passes=3 --mangle --output bordawave.min.js --comments false"
+  },
+  "devDependencies": {
+    "terser": "^5.0.0"
+  }
+}
