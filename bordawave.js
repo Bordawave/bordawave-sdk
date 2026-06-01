@@ -129,7 +129,7 @@
 
   // ── NMI inline card dialog ──────────────────────────────────────────────────
 
-  function _showCardDialog(pkg, cfg) {
+  function _showCardDialog(pkg, cfg, resolve, reject) {
     var css = [
       "@keyframes __bw_fadein__{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:translateY(0)}}",
       ".__bw_wrap__{position:fixed;inset:0;z-index:2147483646;background:rgba(0,0,0,0.55);display:flex;align-items:center;justify-content:center;padding:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif}",
@@ -229,7 +229,7 @@
           ccexp:    { selector: "#__bw_ccexp__",    title: "Expiry",      placeholder: "MM / YY" },
           cvv:      { selector: "#__bw_cvv__",      title: "CVV",         placeholder: "•••" },
         },
-        callback: function (token) { _charge(pkg, token.token, cfg); },
+        callback: function (token) { _charge(pkg, token.token, cfg, resolve, reject); },
       });
     }, 120);
   }
@@ -265,7 +265,8 @@
 
   // ── Charge via backend ──────────────────────────────────────────────────────
 
-  function _charge(pkg, paymentToken, cfg) {
+  // _charge receives resolve/reject so the promise settles when the card is charged.
+  function _charge(pkg, paymentToken, cfg, resolve, reject) {
     var customer = cfg.customer || {};
     fetch(_API_BASE + "/checkout/charge", {
       method: "POST",
@@ -281,90 +282,110 @@
       .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
       .then(function (result) {
         if (result.ok && result.data.success) {
+          var successData = {
+            transactionId: result.data.transactionId,
+            amount:        pkg.originalAmount,
+            currency:      pkg.originalCurrency,
+            chargeAmount:  pkg.chargeAmount,
+            chargeCurrency: pkg.chargeCurrency,
+            title:         pkg.title,
+          };
           _setDialogState("success", "Payment of " + _fmt(pkg.originalAmount, pkg.originalCurrency) + " processed successfully.");
-          if (typeof cfg.onSuccess === "function") cfg.onSuccess(result.data);
+          if (typeof cfg.onSuccess === "function") cfg.onSuccess(successData);
+          resolve(successData);
         } else {
           var msg = (result.data && result.data.error) || "Card charge failed. Please try again.";
           _setDialogState("error", msg);
           if (typeof cfg.onError === "function") cfg.onError(msg);
+          reject(new Error(msg));
         }
       })
       .catch(function (err) {
         var msg = (err && err.message) || "Network error. Please try again.";
         _setDialogState("error", msg);
         if (typeof cfg.onError === "function") cfg.onError(msg);
+        reject(new Error(msg));
       });
   }
 
-  // ── Main ────────────────────────────────────────────────────────────────────
+  // ── Main — returns a Promise ─────────────────────────────────────────────────
+  //
+  // Usage (promise):
+  //   BordawaveCheckout.open({ ... })
+  //     .then(function(data) { console.log("paid", data.transactionId); })
+  //     .catch(function(err) { console.error(err.message); });
+  //
+  // Usage (async/await):
+  //   const data = await BordawaveCheckout.open({ ... });
+  //
+  // Callbacks (onSuccess / onError) still fire too — both work simultaneously.
 
   function _open(cfg) {
-    try { _validate(cfg); }
-    catch (e) {
-      if (typeof cfg.onError === "function") cfg.onError(e.message);
-      else console.error(e.message);
-      return;
-    }
+    return new Promise(function (resolve, reject) {
 
-    _showLoader("Preparing checkout…");
-
-    var payload = {
-      checkoutKey: cfg.checkoutKey,
-      appId:       cfg.appId,
-      items:       cfg.items.map(function (i) { return { productId: i.productId, quantity: Number(i.quantity) }; }),
-    };
-    if (cfg.customer && typeof cfg.customer === "object") {
-      payload.customer = { name: cfg.customer.name || undefined, email: cfg.customer.email || undefined };
-    }
-
-    fetch(_API_BASE + "/checkout/initiate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    })
-      .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
-      .then(function (result) {
-        _hideLoader();
-
-        if (!result.ok) {
-          var e = (result.data && result.data.error) || "Checkout failed.";
-          if (typeof cfg.onError === "function") cfg.onError(e);
-          else console.error("[Bordawave] " + e);
-          return;
-        }
-
-        var pkg = result.data;
-
-        // NGN → Flutterwave redirect
-        if (pkg.gateway === "flutterwave") {
-          if (typeof cfg.onSuccess === "function") cfg.onSuccess(pkg);
-          window.location.href = pkg.checkoutUrl;
-          return;
-        }
-
-        // All other currencies → NMI inline card dialog
-        if (pkg.gateway === "nmi") {
-          _showLoader("Loading secure payment form…");
-          _loadCollectJs(pkg.nmiPublicKey, function (loadErr) {
-            _hideLoader();
-            if (loadErr) {
-              if (typeof cfg.onError === "function") cfg.onError(loadErr.message);
-              return;
-            }
-            _showCardDialog(pkg, cfg);
-          });
-          return;
-        }
-
-        var ue = "Unsupported payment gateway.";
-        if (typeof cfg.onError === "function") cfg.onError(ue);
-      })
-      .catch(function (err) {
-        _hideLoader();
-        var msg = (err && err.message) || "Network error.";
+      function _fail(msg) {
         if (typeof cfg.onError === "function") cfg.onError(msg);
-        else console.error("[Bordawave] " + msg);
-      });
+        reject(new Error(msg));
+      }
+
+      try { _validate(cfg); }
+      catch (e) { _fail(e.message); return; }
+
+      _showLoader("Preparing checkout…");
+
+      var payload = {
+        checkoutKey: cfg.checkoutKey,
+        appId:       cfg.appId,
+        items:       cfg.items.map(function (i) { return { productId: i.productId, quantity: Number(i.quantity) }; }),
+      };
+      if (cfg.customer && typeof cfg.customer === "object") {
+        payload.customer = { name: cfg.customer.name || undefined, email: cfg.customer.email || undefined };
+      }
+
+      fetch(_API_BASE + "/checkout/initiate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      })
+        .then(function (r) { return r.json().then(function (d) { return { ok: r.ok, data: d }; }); })
+        .then(function (result) {
+          _hideLoader();
+
+          if (!result.ok) {
+            _fail((result.data && result.data.error) || "Checkout failed.");
+            return;
+          }
+
+          var pkg = result.data;
+
+          // NGN → Flutterwave: resolve with checkout info right before redirect
+          if (pkg.gateway === "flutterwave") {
+            var flwData = { gateway: "flutterwave", checkoutUrl: pkg.checkoutUrl, title: pkg.summary && pkg.summary.title };
+            if (typeof cfg.onSuccess === "function") cfg.onSuccess(flwData);
+            resolve(flwData);
+            window.location.href = pkg.checkoutUrl;
+            return;
+          }
+
+          // NMI: pass resolve/reject into _charge so the promise settles on card result
+          if (pkg.gateway === "nmi") {
+            _showLoader("Loading secure payment form…");
+            _loadCollectJs(pkg.nmiPublicKey, function (loadErr) {
+              _hideLoader();
+              if (loadErr) { _fail(loadErr.message); return; }
+              // Patch callback to thread resolve/reject
+              _showCardDialog(pkg, cfg, resolve, reject);
+            });
+            return;
+          }
+
+          _fail("Unsupported payment gateway.");
+        })
+        .catch(function (err) {
+          _hideLoader();
+          _fail((err && err.message) || "Network error.");
+        });
+    });
   }
 
   global.BordawaveCheckout = { open: _open };
